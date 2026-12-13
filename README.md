@@ -10,7 +10,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![GitHub](https://img.shields.io/badge/GitHub-Salar--prog-important)](https://github.com/Salar-prog/my-opencode-configs)
 
-> A portable, production-ready [OpenCode](https://opencode.ai) configuration that replicates an entire AI-assisted development environment across machines: **158 skills**, **10 MCP servers**, **9 language servers**, plugins, and TUI preferences — all with scripted bootstrap and agent-driven setup.
+> A portable, production-ready [OpenCode](https://opencode.ai) configuration that replicates an entire AI-assisted development environment across machines: **158 skills** (including a **new `design-md` router** for 134 real-website design systems), **10 MCP servers**, **9 language servers**, plugins, and TUI preferences — all with scripted bootstrap and agent-driven setup.
 
 ## ✨ Features
 
@@ -28,7 +28,7 @@
 |-------|-----------------|-------------|
 | **Global Server Config** (`opencode.jsonc`) | Plugins, MCP servers, LSPs, permissions | ✅ Fully portable (uses `{env:HOME}`) |
 | **CLI/TUI Preferences** (`cli.json`) | Theme, keybindings, diffs, animations | ✅ Fully portable |
-| **Skills** (`skills/`) | 158 skills — `manage-mcps`, `manage-skills`, hyperframes* suite, media-use, full gamedev-skills pack (77 + router), plus the entire `~/.agents/skills/` pool: 74 shared skills (superpowers, opencode, claude-code, awesome-design-skills, etc.) | ✅ Symlinked |
+| **Skills** (`skills/`) | 158 skills — `manage-mcps`, `manage-skills`, `design-md` router, hyperframes* suite, media-use, full gamedev-skills pack (77 + router), plus the entire `~/.agents/skills/` pool: 74 shared skills (superpowers, opencode, claude-code, awesome-design-skills, etc.) | ✅ Symlinked |
 | **Plugins** | `superpowers` (git), `@dietrichgebert/ponytail` | ✅ Auto-loaded from config |
 | **MCP Servers** | GitHub (OAuth), Playwright, Fetch, Filesystem, Memory, Docker, Kubernetes (disabled), Postgres (disabled), MySQL (disabled) | ✅ Config portable; OAuth re-auth per machine |
 | **LSPs** | TypeScript, JSON, CSS, HTML, Tailwind, ESLint, Pyright, gopls, rust-analyzer | ✅ Config portable; binaries installed per machine |
@@ -63,7 +63,7 @@
 |-------|-----------------|-------------|
 | **Global Server Config** (`opencode.jsonc`) | Plugins, MCP servers, LSPs, permissions | ✅ Fully portable (uses `{env:HOME}`) |
 | **CLI/TUI Preferences** (`cli.json`) | Theme, keybindings, diffs, animations | ✅ Fully portable |
-| **Skills** (`skills/`) | 158 skills — `manage-mcps`, `manage-skills`, hyperframes* suite, media-use, full gamedev-skills pack (77 + router), plus the entire `~/.agents/skills/` pool: 74 shared skills (superpowers, opencode, claude-code, awesome-design-skills, etc.) | ✅ Symlinked |
+| **Skills** (`skills/`) | 158 skills — `manage-mcps`, `manage-skills`, `design-md` router, hyperframes* suite, media-use, full gamedev-skills pack (77 + router), plus the entire `~/.agents/skills/` pool: 74 shared skills (superpowers, opencode, claude-code, awesome-design-skills, etc.) | ✅ Symlinked |
 | **Plugins** | `superpowers` (git), `@dietrichgebert/ponytail` | ✅ Auto-loaded from config |
 | **MCP Servers** | GitHub (OAuth), Playwright, Fetch, Filesystem, Memory, Docker, Kubernetes (disabled), Postgres (disabled), MySQL (disabled) | ✅ Config portable; OAuth re-auth per machine |
 | **LSPs** | TypeScript, JSON, CSS, HTML, Tailwind, ESLint, Pyright, gopls, rust-analyzer | ✅ Config portable; binaries installed per machine |
@@ -536,7 +536,7 @@ dotfiles/
 │   │   ├── platform/infra: mcp-builder/, webapp-testing/, web-artifacts-builder/
 │   │   ├── meta: skill-creator/, writing-skills/, writing-for-agents/,
 │   │   │   academy-guide/, ask-matt/, claude-api/, claude-handoff/
-│   │   └── design/creative: awesome-design-skills/, canvas-design/,
+│   │   └── design/creative: awesome-design-skills/, design-md/, canvas-design/,
 │   │       brand-guidelines/, theme-factory/, frontend-design/,
 │   │       slack-gif-creator/, algorithmic-art/
 │   └── (no service.json)       # Generated per machine
