@@ -318,3 +318,5 @@ Otherwise → not TDD
 ```
 
 No exceptions without your human partner's permission.
+
+> Mocking & seam guidelines: see [mocking.md](mocking.md).

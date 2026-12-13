@@ -117,3 +117,5 @@ spike. Prototype code carries prototype assumptions; shipping it ships the assum
 
 - `game-jam` — same scope discipline applied to a timed competition with a submission.
 - Engine cores and genre skills — where a "keep" decision gets rebuilt properly.
+
+> For app/web design prototypes (state-model or UI sanity-checks), use `prototype` instead.

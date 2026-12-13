@@ -16,6 +16,7 @@ metadata:
 
 - `references/SLUG/DESIGN.md`: the style as structured tokens (YAML: colors, typography, rounded, spacing), then Overview, Style Foundations and Colors. About 55 lines. Read this first.
 - `references/SLUG/STYLE.md`: the style's rule file as published upstream (it was SKILL.md there; renamed because a skill package may hold only one SKILL.md). A brand line and foundations, then accessibility, tone, do/don't and quality-gate text that is nearly identical in every style.
+- For a real website's design system, use `design-md`; for a named aesthetic style, use this package.
 - The catalog at the bottom lists all 67 slugs. The upstream README, index.json and screenshots are not included.
 
 ## Workflow
