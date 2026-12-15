@@ -2,7 +2,30 @@
   "$schema": "https://opencode.ai/config.json",
   "plugin": [
     "superpowers@git+https://github.com/obra/superpowers.git",
-    "@dietrichgebert/ponytail"
+    "@dietrichgebert/ponytail",
+    "./plugins/agent-inject-gate/index.ts"
+  ],
+  "agents": [
+    {
+      "id": "lite-plan",
+      "mode": "primary",
+      "deny": ["superpowers:*"]
+    },
+    {
+      "id": "lite-build",
+      "mode": "primary",
+      "deny": ["superpowers:*"]
+    },
+    {
+      "id": "standard-plan",
+      "mode": "primary",
+      "deny": ["ponytail*"]
+    },
+    {
+      "id": "standard-build",
+      "mode": "primary",
+      "deny": ["ponytail*"]
+    }
   ],
   "mcp": {
     "github": {
