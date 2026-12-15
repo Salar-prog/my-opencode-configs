@@ -3,30 +3,78 @@
   "plugin": [
     "superpowers@git+https://github.com/obra/superpowers.git",
     "@dietrichgebert/ponytail",
-    "./plugins/agent-inject-gate/index.ts"
+    // Loaded LAST so its context hook runs after ponytail/superpowers and
+    // can strip their injections. Lives in plugin-gate/ (NOT under
+    // plugins/) because ~/.config/opencode/plugins/ is auto-discovered, and
+    // a discovery load would register an early duplicate instance.
+    "./plugin-gate/agent-inject-gate"
   ],
-  "agents": [
-    {
-      "id": "lite-plan",
+  // V2 agents map. Skill deny IDs mirror the installed plugins' skills/ dirs;
+  // re-check after a superpowers/ponytail update.
+  "agents": {
+    "lite-plan": {
+      "description": "Plan agent, superpowers skills disabled",
       "mode": "primary",
-      "deny": ["superpowers:*"]
+      "system": "Plan mode. Investigate the codebase and design a plan; do not implement. You may write plan files under ~/.opencode/plan/. Present the plan and stop, waiting for approval before building.",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "edit", "resource": "~/.opencode/plan/*", "effect": "allow" },
+        { "action": "skill", "resource": "brainstorming", "effect": "deny" },
+        { "action": "skill", "resource": "diagnosing-superpowers", "effect": "deny" },
+        { "action": "skill", "resource": "dispatching-parallel-agents", "effect": "deny" },
+        { "action": "skill", "resource": "executing-plans", "effect": "deny" },
+        { "action": "skill", "resource": "finishing-a-development-branch", "effect": "deny" },
+        { "action": "skill", "resource": "receiving-code-review", "effect": "deny" },
+        { "action": "skill", "resource": "requesting-code-review", "effect": "deny" },
+        { "action": "skill", "resource": "subagent-driven-development", "effect": "deny" },
+        { "action": "skill", "resource": "systematic-debugging", "effect": "deny" },
+        { "action": "skill", "resource": "test-driven-development", "effect": "deny" },
+        { "action": "skill", "resource": "using-git-worktrees", "effect": "deny" },
+        { "action": "skill", "resource": "using-superpowers", "effect": "deny" },
+        { "action": "skill", "resource": "verification-before-completion", "effect": "deny" },
+        { "action": "skill", "resource": "writing-plans", "effect": "deny" },
+        { "action": "skill", "resource": "writing-skills", "effect": "deny" }
+      ]
     },
-    {
-      "id": "lite-build",
+    "lite-build": {
+      "description": "Build agent, superpowers skills disabled",
       "mode": "primary",
-      "deny": ["superpowers:*"]
+      "permissions": [
+        { "action": "skill", "resource": "brainstorming", "effect": "deny" },
+        { "action": "skill", "resource": "diagnosing-superpowers", "effect": "deny" },
+        { "action": "skill", "resource": "dispatching-parallel-agents", "effect": "deny" },
+        { "action": "skill", "resource": "executing-plans", "effect": "deny" },
+        { "action": "skill", "resource": "finishing-a-development-branch", "effect": "deny" },
+        { "action": "skill", "resource": "receiving-code-review", "effect": "deny" },
+        { "action": "skill", "resource": "requesting-code-review", "effect": "deny" },
+        { "action": "skill", "resource": "subagent-driven-development", "effect": "deny" },
+        { "action": "skill", "resource": "systematic-debugging", "effect": "deny" },
+        { "action": "skill", "resource": "test-driven-development", "effect": "deny" },
+        { "action": "skill", "resource": "using-git-worktrees", "effect": "deny" },
+        { "action": "skill", "resource": "using-superpowers", "effect": "deny" },
+        { "action": "skill", "resource": "verification-before-completion", "effect": "deny" },
+        { "action": "skill", "resource": "writing-plans", "effect": "deny" },
+        { "action": "skill", "resource": "writing-skills", "effect": "deny" }
+      ]
     },
-    {
-      "id": "standard-plan",
+    "standard-plan": {
+      "description": "Plan agent, ponytail skills disabled",
       "mode": "primary",
-      "deny": ["ponytail*"]
+      "system": "Plan mode. Investigate the codebase and design a plan; do not implement. You may write plan files under ~/.opencode/plan/. Present the plan and stop, waiting for approval before building.",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "edit", "resource": "~/.opencode/plan/*", "effect": "allow" },
+        { "action": "skill", "resource": "ponytail*", "effect": "deny" }
+      ]
     },
-    {
-      "id": "standard-build",
+    "standard-build": {
+      "description": "Build agent, ponytail skills disabled",
       "mode": "primary",
-      "deny": ["ponytail*"]
+      "permissions": [
+        { "action": "skill", "resource": "ponytail*", "effect": "deny" }
+      ]
     }
-  ],
+  },
   "mcp": {
     "github": {
       "type": "local",
