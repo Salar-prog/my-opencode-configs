@@ -1,69 +1,47 @@
 ---
 name: user-profile
 description: >
-  Persistent profile of the user — preferences, projects, conventions, and
-  workflow habits distilled by the learner skill from past sessions. Load at
-  the start of a new chat when a personalized response is wanted.
+  Structured knowledge base of the user — psychology, working tendencies,
+  technical levels, projects, interests, and informal studies, maintained by
+  the update-profile skill. Load at the start of a new chat when a
+  personalized response is wanted.
 ---
 
-# User Profile
+# User Profile — Router
 
-Maintained by the learner skill. One bullet per fact; keep under 150 lines.
-When a bullet is contradicted by newer session evidence, replace it.
+Maintained by the `update-profile` skill. This file is the router: read it
+fully on personalization; section files load on demand per the table.
 
-## Identity
-- Git identity: Arbaz Altaf Salar, <salarmohammadarbaz@gmail.com>. Sign commits with it; do not invent other authors.
-- GitHub account: Salar-prog (auth via `gh auth git-credential`).
-- Windows username is `arbazs` (VS Code lives at `/mnt/c/Users/arbazs/...` from WSL).
+## Load policy
+- **Hot set** — read with this file whenever personalizing: `identity/`,
+  `psychology/`, `tendencies/`, `corrections/`.
+- **On demand** — open a section file when the conversation touches that
+  domain (per the "read when" column).
+- `projects/` — read `projects/global.md` as the index; open a category file
+  only when working in that domain.
+- `learnings/` — open the referenced external roadmap/notes before advising on
+  that topic; the file is status + pointers + takeaways, never a copy.
+- A bullet contradicted by the current conversation is stale: flag it to the
+  user; the `update-profile` skill fixes it.
 
-## Preferences
-- Learning style (verbatim from `learning/ai/edge-ai-potato-agents/NOTES.md`): learns by building, not reading; preferred loop is "teach minimally → user builds → agent verifies"; do-it-over-explain-it.
-- Playful artifacts: games, Magic 8-Ball, emoji projects — fun first.
-- Hard constraint for toy/learning projects: must run on the weakest hardware possible; single HTML files, CDN imports, no build step.
-- Signature rigor (time-pass / artifact-template house rules): every finished artifact ships a red-until-real `verify.mjs` proving its CLAIM.md sentence; AI layers are contextual, never load-bearing; each README says what was cut and why.
+## Section index
+| Section | File | Read when |
+|---|---|---|
+| Identity | `identity/identity.md` | hot: signing commits, environment assumptions |
+| Psychology | `psychology/psychology.md` | hot: explanation depth, framing, autonomy |
+| Tendencies | `tendencies/tendencies.md` | hot: planning work, diff size, commit/shipping style |
+| Corrections | `corrections/corrections.md` | hot: explicit user directives |
+| Knowledge | `knowledge/knowledge.md` | advising, teaching, reviewing code in a domain |
+| Interests | `interests/interests.md` | suggesting directions, picking tech |
+| Learnings | `learnings/learnings.md` | advising on or resuming a study |
+| Preferences | `preferences/preferences.md` | output style, tone, verbosity |
+| Stack | `stack/stack.md` | environment or tooling questions |
+| Safety | `safety/safety.md` | agent/plugin/permission configuration |
+| Projects | `projects/global.md` (+ lazy `projects/<category>.md`) | working in or on a project |
 
-## Tools & stack
-- Linux machine, user `a` (home `/home/a`), running under WSL2 on Windows (kernel `microsoft-standard-WSL2`).
-- Primary agent harnesses: OpenCode and Claude Code (also has Copilot installed); OpenCode used heavily (`opencode` ~75 times in shell history, `--continue`-style flags common).
-- Maintains one shared skills root at `~/skills`, symlinked into both `~/.claude/skills` and `~/.config/opencode/skills`. Create new skills, including updates to this profile, in `~/skills` — never in the symlinked copies.
-- OpenCode is configured with MCP servers: rea (reverse engineering), docker, playwright, godot, tui, context7; default model is the `auto` router (freellmapi provider).
-- Runs OpenCode with PONYTAIL mode active — expects minimal, lazy code: smallest working diff, no unrequested features, short skip/risk note at reply end.
-- Core interest area is game development: ~160 local skills span Godot, Unity, Unreal, Roblox, Phaser, three.js, Bevy, Ebitengine, LÖVE, pygame, Defold, plus video tooling (hyperframes) and REA binary analysis.
-- Polyglot environment: Go (SDK at `~/go-sdk`, module cache `~/go`), Node v24 via nvm, Rust (cargo/rustc), Python, C (via VS Code + WSL).
-- Heavy Docker user (compose, `docker` in top commands; `open-webui` deployed via `~/open-webui/compose.yaml`).
-- Uses AWS CLI regularly (S3 buckets, EC2) and MySQL; runs local LLMs via Ollama.
-- Terminal comfort: btop, nnn, vifm, vim (plus VS Code), `gh` CLI; shell aliases (`ll`), custom `floci` tool in PATH (AWS resource-fetch CLI; JSON snapshots of API Gateway resources live in `~/projects/learning/unconventional/floci-data`).
-- **UnoRouter** is the AI-router backend for their hackathon work: projects consume `UNOROUTER_API_KEY`/`UNOROUTER_MODEL`; key hygiene pattern = key stays in gitignored `.env` or on the server, never exposed to client pages.
-- GitHub: personal org **Salar-prog** (rusten, netscan-lite, task-dashboard, Ask-Your-Notes, my-opencode-configs) and **techforge-cli** (template, My-Linux-Project); also experiments in cloned upstream repos (HKUDS/DeepTutor, OpenMAIC, anurag3407/career-pilot, vincentwei1021/anything2explainer).
-- Also runs **Ladybird** (C++/JS browser, `~/.config/Ladybird`); its Orca screen-reader bootstrap in `~/.local/share/orca/orca-customizations.py` is auto-generated by Ladybird — not user-authored a11y config.
-- A local `ecc-homunculus` daemon watches projects and logs every agent tool call to `~/.local/share/ecc-homunculus/observations.jsonl`; `~/.gateguard` holds gate-guard state. Both are readable evidence of past agent behavior.
-
-## Projects (catalog — all under ~/projects)
-- `development/company/` = employer-adjacent internal tools: **netscan-lite** ("ns-lite" — Python IP discovery + quarantine logic, LDAP/JWT auth, React dashboard, docs on Netlify; extracted from Salar-prog/netscan, v0.2.0, active through Sep 2026) and **task-dashboard** (Go 1.26, IMAP + Postgres, dual-driver store, ex-MS-365/Entra branch with local bcrypt auth).
-- `development/gui/browser` = **zen-rust-browser** (Salar-prog/rusten): Rust + iced browser inspired by Zen; core feature auto-suspends background tabs (WebView destroyed after screenshot; <1 s restore; <200 MB with 15 tabs). Windows/WebView2 primary target; on WSL2 it's check-only. Strict HANDOVER/ROADMAP/DIAG discipline — read HANDOVER.md before working in it.
-- `development/gui/money/` = edtech monetization sandbox: clones of HKUDS/DeepTutor, OpenMAIC, anurag3407/career-pilot + `MAIC-Tutor-Pitch.pptx` — user is exploring AI-tutoring products.
-- `experiment/time-pass/` = small finished artifacts sharing house rules: `failover/` (DBA RPG on a real 1M-row MySQL 8.4; `verify.mjs` re-measures so numbers can't drift into lies), `backtrack/` (regex catastrophic-backtracking demo), `pass/` (sokoban with a backwards level generator). `IDEAS.md` backlog + `WORKFLOW.md` method.
-- `experiment/games/`: **Crystal Quest** pygame-ce 2D adventure with a commercialization expansion plan (`trial2/PLAN.md`); "Empty Sand" Bedouin-desert RPG art direction (`asset_generation/2d-illustration`); `trial` is an empty git init.
-- `experiment/new-OC-Go-models/` = OpenCode Go-model evaluation, incl. "Fledge" (free 1M-context reasoning model — showcase HTML + dashboard/fireworks scripts).
-- `experiment/anything2explainer/` = clone of vincentwei1021's Remotion explainer-video template (Chinese-origin; source of the anything2explainer skill).
-- `hackathon/unorouter/` = projects around the **UnoRouter** AI router: `last_uplink/` (Rust→WASM/WebGPU browser game; milestones 0–6 verified in-container, awaiting real-browser gates) and `notes-qa/` = "Ask Your Notes" (UnoRouter-grounded notes QA with source fact-checking + CI verify gate; Salar-prog/Ask-Your-Notes).
-- `learning/` = study material: `devops/inference-roadmap` (+site) — self-authored 9–12-month DevOps→AI-infra curriculum; `ai/edge-ai-potato-agents` (Transformers.js edge-AI, weakest-hardware constraint); `mwr/` MWR3→MWR4 docx (+Oct-26 draft, docx tooling in `learning/docs`); `software-development/reverse-engineer-anything` = their own REA "1st-try"; `linux/` = techforge-cli/My-Linux-Project.
-- `artifact-template/` (techforge-cli) = claim-gated single-HTML artifact scaffold: `verify.mjs` stays red until CLAIM.md + checks exist.
-- `production/{api,cli,company,gui}` mirror the `development/` layout but are **empty placeholders**; `research/` and `experiment/ai` are empty too. Root-level `agentic-coding-report.md` is a machine-scan report.
-- `experiment/userprofile-opencode` + `userprofile-claudecode` = parallel learner/user-profile tests per harness (this setup is the opencode one).
-- `~/dotfiles` = MIT-licensed opencode + agents config repo (Salar-prog/my-opencode-configs).
-
-## Career & goals
-- Active grad student (enrollment ID 25070335001552 in MWR filenames); files MWRs on a semester cadence (MWR3 Jul 2025 → MWR4 Sep 2026, Oct-26 draft in progress) — plan for study + MWR deadlines.
-- Target roles: junior platform / infra / MLOps / AI-inference engineering, per the self-authored `learning/devops/inference-roadmap` (9–12 months, 8–10 h/week, project-led).
-
-## Workflow habits
-- Names parallel experiments `<subject>-<harness>` (e.g. `userprofile-opencode`); mirror that when adding new harness comparisons.
-- Wants agents to remember: invoke the learner skill after sessions that reveal durable facts; merge into this profile, don't start over.
-- Shell habits from history: git-dominant (git/status/log/push/origin top of everything), frequent `sudo`/`apt`, `aws s3` for storage work, `ollama run` for local models.
-- Handoff discipline: serious work ships per-project README/HANDOVER/ROADMAP/DIAG/TESTING docs (rusten is the model); when resuming a project, read its HANDOVER.md first.
-- Claim-gate method (`artifact-template/WORKFLOW.md`): write the one-sentence CLAIM.md before building an artifact; the verifier stays red until that claim is actually proven.
-- Key hygiene: API keys (UnoRouter etc.) live only in gitignored `.env` or server-side — never in client pages or committed files.
-
-## Corrections given
-- Nothing recorded yet — add via learner runs.
+## Invariants
+- One fact per bullet, forward-looking agent guidance.
+- User hand-edits in any KB file are never rewritten — add around them.
+- No secrets or paths the user hasn't shared.
+- Structure is data: `update-profile` may add/rename/remove section dirs
+  under its structural-invariants rules, updating this index in the same run.
