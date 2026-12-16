@@ -1,6 +1,6 @@
 # OpenCode Dotfiles
 
-[![Skills](https://img.shields.io/badge/skills-158-7C3AED)](./opencode/skills)
+[![Skills](https://img.shields.io/badge/skills-158-7C3AED)  ](./opencode/skills)
 [![MCP Servers](https://img.shields.io/badge/mcp_servers-10-0EA5E9)](./opencode/opencode.jsonc)
 [![LSPs](https://img.shields.io/badge/LSPs-9-10B981)](./opencode/opencode.jsonc)
 [![Linux](https://img.shields.io/badge/OS-Linux-4338CA)](https://www.linux.org/)
@@ -11,6 +11,10 @@
 [![GitHub](https://img.shields.io/badge/GitHub-Salar--prog-important)](https://github.com/Salar-prog/my-opencode-configs)
 
 > A portable, production-ready [OpenCode](https://opencode.ai) configuration that replicates an entire AI-assisted development environment across machines: **158 skills** (including a **new `design-md` router** for 134 real-website design systems), **10 MCP servers**, **9 language servers**, plugins, and TUI preferences — all with scripted bootstrap and agent-driven setup.
+
+## 📋 Description
+
+A comprehensive OpenCode configuration that provides a complete AI-assisted development environment. This repo contains 158 skills, 10 MCP servers, 9 language servers, and a full suite of tools for productivity, gamedev, design, and automation. The `design-md` router adds support for 134 real-website design systems (Vercel, Stripe, Notion, Figma, Linear, Raycast, OpenAI, GitHub, Spotify, Tesla, etc.) alongside the existing 67 aesthetic styles from awesome-design-skills.
 
 ## ✨ Features
 
