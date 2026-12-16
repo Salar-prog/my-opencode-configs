@@ -140,13 +140,32 @@
       "enabled": false,
       "environment": {}
     }
-    // rea (Reverse Engineering Assistant) — set up manually per machine
-    //   Install rea, then add to opencode.jsonc:
-    //   "rea": {
-    //     "type": "local",
-    //     "command": ["npx", "-y", "@rea/rea"],
-    //     "enabled": true
-    //   }
+    "rea": {
+      "type": "local",
+      "command": ["{env:REABIN}", "mcp"],
+      "enabled": true
+    },
+    "context7": {
+      "type": "local",
+      "command": ["npx", "-y", "@upstash/context7-mcp@latest"],
+      "enabled": true,
+      "environment": {
+        "CONTEXT7_API_KEY": "{env:CONTEXT7_API_KEY}"
+      }
+    },
+    "godot": {
+      "type": "local",
+      "command": ["npx", "-y", "@coding-solo/godot-mcp"],
+      "enabled": true,
+      "environment": {
+        "GODOT_PATH": "{env:GODOT_PATH}"
+      }
+    },
+    "obscura": {
+      "type": "local",
+      "command": ["{env:OBSURA_PATH}", "mcp"],
+      "enabled": true
+    }
   },
   "lsp": {
     "typescript": {
