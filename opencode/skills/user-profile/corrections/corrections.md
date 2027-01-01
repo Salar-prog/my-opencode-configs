@@ -2,4 +2,5 @@
 
 Explicit user directives ("never do X", "always Y"). Highest signal, shortest section; changes only on user instruction.
 
-- OpenCode V2 plugin ordering: local directory entries in `plugin` array must be LAST if they rely on stripping output from earlier plugins; keep them outside auto-discovered paths.
+- Break remaining multi-step work into small pieces and proceed incrementally; no recap/summary of already-done work when moving on to the next chunk.
+- When something cannot be done with available tooling, flag it in the final report as a user step — do not block or retry it.

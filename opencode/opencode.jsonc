@@ -1739,7 +1739,7 @@
         "npx",
         "-y",
         "@modelcontextprotocol/server-filesystem",
-        "/home/a"
+        "/home/a/projects"
       ],
       "enabled": true,
       "environment": {}

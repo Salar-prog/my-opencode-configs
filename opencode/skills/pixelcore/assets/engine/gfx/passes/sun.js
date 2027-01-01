@@ -1,7 +1,7 @@
 // @ts-check
 // Sun pass — directional key-light visibility: depth-offset shadows × cookie.
-// Light-pass contract (renderer.js LIGHT PASSES): factory(gl, caps, size) → { render(ctx) → WebGLTexture, setQuality?,
-// dispose? }; `size` = { width, height } of the buffer (+ `depth`, the renderer's depth model).
+// Light-pass contract: renderer.js LIGHT PASSES. LIVE LAYERS (gbuffer.js) are casters and receivers like baked art: see
+// "live layers" below the shaders.
 //
 //   const sun = createSunPass(gl, caps, { width: BUF_W, height: BUF_H });
 //   const tex = sun.render(ctx);     // RGBA8 at BUF size, NEAREST
@@ -111,6 +111,11 @@
 //     between, and sits AT THAT BODY'S DEPTH (within 8 depth bytes of both px). Such a px casts, counts in the run and
 //     is "own body" exactly like the caster round it, and is itself lit as part of it. What shows THROUGH a gap (the
 //     ground between two posts, a wall behind a ladder) lies at another depth and is left alone.
+//     A LARGER MARK THAT THE BODY ENCLOSES belongs to it too (markHoles): a lit pane, a hatch, a painted panel wider
+//     and taller than slotReach whose every px sits at the body's depth and whose whole edge is that one form caster.
+//     Without it the wall px down-light of the pane march out of "their own body" at the pane, meet the same wall on
+//     its far side and take it for another caster: a stair-stepped dark wedge beside the pane, at the light's slope.
+//     A region that touches anything else (the mask's edge, open air, a slab, another depth) is an opening, not a mark.
 //   A thing whose shadow must be longer than the cap, or lie apart from its body (a bar on posts), leaves the
 //   per-frame cast: occ 0 with contact shade, or a baked cast of its own (bakeCast).
 //
@@ -170,15 +175,18 @@
 //                                    down the wall
 // Every px DEFAULT above scales with the frame (core/scale.js); the march stride (8 px at 640 × 360) does too, so the
 // longest cast march is 24 strides at any size. soak, slack and the 4 px penumbra floor are line weights: whole px.
-// ctx fields read: gAux, gAlbedo, camera, time, cls (scroll classes: the cloud cookie's layer positions), quality
+// ctx fields read: gAux, gAlbedo, gMat, camera, time, loop, cls (scroll classes: the cloud's layer positions), quality
 // ('high' 16 steps | 'med' 12 | 'low' 8; 'low' casts with one ray).
 
 import { createProgram, createTarget, createTexture, drawFullscreen, FULLSCREEN_VS } from '../gl.js';
 import { DEPTH } from '../depth.js';
 import { envDrift } from '../lightenv.js';
+import { stepRate } from '../../core/period.js';
 import { unitOf } from '../../core/scale.js';
 import { OCC_CAST, OCC_COVER } from '../pixelbuf.js';
+import { MATERIAL_OFF_GLSL, materialsOff } from '../material.js';
 import { SCROLL_CLASS } from '../shaders/common.glsl.js';
+import { LAYER_VS } from '../shaders/gbuffer.glsl.js';
 import { MAX_CLS } from './gbuffer.js';
 
 const STEPS = { high: 16, med: 12, low: 8 };
@@ -245,6 +253,100 @@ export function markSlots(m, w, h, x0, y0, x1, y1, reach, zLo, zHi) {
   }
   return n;
 }
+/** opacity byte the caster mask gives a px of an ENCLOSED mark (markHoles): a slot to the shaders, like SLOT_BYTE */
+const HOLE_BYTE = 72;
+/** the flood's queue: px indices of one region; grown when a region is larger, kept between calls */
+let holeQ = new Int32Array(4096);
+/**
+ * Mark the ENCLOSED MARKS of a caster mask, in place, after markSlots has run on the same rectangle. A REGION is a
+ * connected set (4 neighbours) of non-solid px. It becomes HOLE_BYTE (its slots stay slots) when everything round it
+ * is ONE form caster at its depth: no px of it at the mask's edge, every solid px beside it a form caster (opacity in
+ * the OCC_CAST band), and every z byte, its own and those solids', in the play band and within SLOT_Z of the z byte
+ * of its first px in reading order that is no slot: a pane, a hatch or a panel of any size painted on a casting
+ * body. Any other region is an opening: its px are left alone, and those an earlier call had marked go back to 0.
+ * THE RESULT IS A FUNCTION OF THE DATA, NOT OF ITS HISTORY: after a rectangle of the mask was rewritten, this call
+ * on that rectangle grown by the slot reach (updateCasterMap) leaves what a call on the whole mask would. Every
+ * region with a px in the rectangle is judged again, slots included (the edit may have opened or closed it far from
+ * its nearest unmarked px), and followed beyond the rectangle: all of it while nothing says it is open (it may have
+ * to be marked, or its first px may lie out there), and once it is known to be open (an edge, another solid, a px
+ * out of the band, z bytes more than 2 SLOT_Z apart) only along its marked px, which lose the mark.
+ * Each px is visited once. Allocates only when a region is larger than any before it (the queue).
+ * @param {Uint8Array} m @param {number} w @param {number} h the mask, px (2 bytes a px: z byte, occluder opacity)
+ * @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 the rectangle (x1, y1 exclusive; clipped)
+ * @param {number} zLo @param {number} zHi z bytes of the play band
+ * @param {Int32Array|number[]} [box] out: x0, y0, x1, y1 (exclusive) of the px this call changed; x1 <= x0 when none
+ * @returns {number} px of the regions this call found enclosed
+ */
+export function markHoles(m, w, h, x0, y0, x1, y1, zLo, zHi, box) {
+  x0 = Math.max(0, x0 | 0); y0 = Math.max(0, y0 | 0); x1 = Math.min(w, x1 | 0); y1 = Math.min(h, y1 | 0);
+  let bx0 = w, by0 = h, bx1 = 0, by1 = 0;                     // what changed
+  let lx0 = w, ly0 = h, lx1 = 0, ly1 = 0;                     // where px carry a visit mark
+  let n = 0;
+  const F0 = OCC_CAST - 24, F1 = OCC_CAST + 24, SPAN = 2 * SLOT_Z;
+  // the rectangle's own border, where a px has a neighbour beyond it (−1: that side is the mask's edge)
+  const ex0 = x0 > 0 ? x0 : -1, ey0 = y0 > 0 ? y0 : -1, ex1 = x1 < w ? x1 - 1 : -1, ey1 = y1 < h ? y1 - 1 : -1;
+  // visit marks, on top of the three values a non-solid px can hold (0, SLOT_BYTE, HOLE_BYTE: bits 0 and 1 are free):
+  // +1 = in the region being followed, +2 = judged by this call (taken off at the end)
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0, s = (y * w + x0) * 2; x < x1; x++, s += 2) {
+      const op0 = m[s + 1], z0 = m[s];
+      if (op0 >= 128 || (op0 & 2) !== 0 || z0 < zLo || z0 > zHi) continue;
+      // a judged px beside one that is not: its region was not followed to the end, so it is open, and this px with it
+      const known = (x > 0 && m[s - 1] < 128 && (m[s - 1] & 2) !== 0) || (y > 0 && m[s - 2 * w + 1] < 128 && (m[s - 2 * w + 1] & 2) !== 0);
+      // (the usual case in a wide open region, a wall of no caster: nothing to follow from a px that has no mark to
+      // lose and no neighbour beyond the rectangle)
+      if (known && op0 !== HOLE_BYTE && x !== ex0 && x !== ex1 && y !== ey0 && y !== ey1) {
+        m[s + 1] = op0 | 2;
+        if (x < lx0) lx0 = x; if (y < ly0) ly0 = y; if (x >= lx1) lx1 = x + 1; if (y >= ly1) ly1 = y + 1;
+        continue;
+      }
+      let head = 0, tail = 0, open = known, zMin = z0, zMax = z0;
+      holeQ[tail++] = s >> 1; m[s + 1] = op0 | 1;
+      while (head < tail) {
+        const i = holeQ[head++], px = i % w, py = (i - px) / w;
+        for (let d = 0; d < 4; d++) {
+          const qx = d === 0 ? px - 1 : d === 1 ? px + 1 : px, qy = d === 2 ? py - 1 : d === 3 ? py + 1 : py;
+          if (qx < 0 || qy < 0 || qx >= w || qy >= h) { open = true; continue; }
+          const j = qy * w + qx, q = j * 2, op = m[q + 1], z = m[q];
+          if (z < zLo || z > zHi || (op >= 128 ? op < F0 || op > F1 : (op & 2) !== 0)) { open = true; continue; }
+          if (op < 128) {
+            if ((op & 1) !== 0) continue;                      // already in this region
+            // (once the region is known to be open only its marked px are followed: an enclosed mark an earlier call
+            // left is reached from the rectangle through such px, slots among them, and must be undone)
+            if (open && op === 0) continue;
+            if (tail >= holeQ.length) { const g = new Int32Array(holeQ.length * 2); g.set(holeQ); holeQ = g; }
+            holeQ[tail++] = j; m[q + 1] = op | 1;
+          }
+          if (z < zMin) zMin = z; else if (z > zMax) zMax = z;
+          if (zMax - zMin > SPAN) open = true;                 // no px can be within SLOT_Z of both
+        }
+      }
+      if (!open) {
+        // followed to the end and nothing opens it: it is enclosed when the z bytes met are those of its first px
+        let first = -1;
+        for (let k = 0; k < tail; k++) { const i = holeQ[k]; if ((m[i * 2 + 1] & 0xfc) !== SLOT_BYTE && (first < 0 || i < first)) first = i; }
+        open = first < 0 || zMax - m[first * 2] > SLOT_Z || m[first * 2] - zMin > SLOT_Z;
+        if (!open) n += tail;
+      }
+      for (let k = 0; k < tail; k++) {
+        const i = holeQ[k], q = i * 2 + 1, base = m[q] & 0xfc, v = base === SLOT_BYTE ? SLOT_BYTE : open ? 0 : HOLE_BYTE, px = i % w, py = (i - px) / w;
+        m[q] = v | 2;
+        if (px < lx0) lx0 = px; if (py < ly0) ly0 = py; if (px >= lx1) lx1 = px + 1; if (py >= ly1) ly1 = py + 1;
+        if (v === base) continue;
+        if (px < bx0) bx0 = px; if (py < by0) by0 = py; if (px >= bx1) bx1 = px + 1; if (py >= by1) by1 = py + 1;
+      }
+    }
+  }
+  // the visit marks come off
+  for (let y = ly0; y < ly1; y++) {
+    for (let x = lx0, q = (y * w + lx0) * 2 + 1; x < lx1; x++, q += 2) {
+      const op = m[q];
+      if (op < 128 && (op & 2) !== 0) m[q] = op & 0xfc;
+    }
+  }
+  if (box) { box[0] = bx0; box[1] = by0; box[2] = bx1; box[3] = by1; }
+  return n;
+}
 /** the upper part of that band is a COVER (OCC_COVER): a form caster that throws casterDist px whatever its thickness */
 const COVER_LO = (OCC_CAST + OCC_COVER) / 2 / 255;
 /** cloud cookie: threshold on its noise sum that leaves the share c of the surface lit, c = 0, 0.1 … 1 (measured) */
@@ -296,6 +398,14 @@ const SLOT_GLSL = (v) => `(${v} > ${f((SLOT_BYTE - 24) / 255)} && ${v} < ${f((SL
 const PARALLAX_GLSL = /* glsl */`
 float parallaxOf(float z) { return PARALLAX_OF(z); }`;
 
+/** GLSL: does the px at buffer px q throw no shadow at all (materialId({ cast: false }))? u_noCast: the ids that do not,
+ *  32 to a word (0, 0: none, and nothing is read) */
+const NO_CAST_GLSL = /* glsl */`
+uniform sampler2D u_gMat;     // r = material id
+uniform ivec2 u_noCast;
+${MATERIAL_OFF_GLSL}bool noCast(ivec2 q) { return u_noCast != ivec2(0) && materialOff(u_noCast, int(texelFetch(u_gMat, q, 0).r * 255.0 + 0.5)); }
+`;
+
 /** play-band test of a z value (depth model literals, so the thresholds are exact) @param {import('../depth.js').DepthModel} D */
 const solidZ = (D) => `z >= ${f(D.playMin - 0.004)} && z <= ${f(D.playMax + 0.02)}`;
 
@@ -340,11 +450,12 @@ uniform sampler2D u_mapOcc;   // world px: g = the scene's own solid
 uniform ivec4 u_mapRect;      // xy: map texel = buffer px + xy, zw = map size - 1 (z < 0: no caster map)
 uniform vec2 u_toLight;
 out vec4 o_color;
+${NO_CAST_GLSL}
 float solidAt(ivec2 q, ivec2 hi) {
   if (u_mapRect.z >= 0) { if (q.x < 0 || q.y < 0 || q.x > hi.x || q.y > hi.y) return 0.0; }
   else q = clamp(q, ivec2(0), hi);
   float z = texelFetch(u_gAux, q, 0).r, a = texelFetch(u_gAlbedo, q, 0).a;
-  if (!(${SOLID_Z} && a >= 0.5)) return 0.0;
+  if (!(${SOLID_Z} && a >= 0.5) || noCast(q)) return 0.0;
   if (u_mapRect.z >= 0 && texelFetch(u_mapOcc, clamp(q + u_mapRect.xy, ivec2(0), u_mapRect.zw), 0).g > 0.5) return 0.0;
   return a;
 }
@@ -385,6 +496,7 @@ uniform float u_actor;        // px a mover (a frame px that is not the play lay
 uniform vec4  u_cloud;        // x = 1: the cookie is CLOUD SHADOW, y = aspect on the play plane, z = on the planes behind, w = half-tone band (noise units)
 out vec4 o_color;
 
+${NO_CAST_GLSL}
 ${PARALLAX_GLSL}
 ${SCROLL_CLASS}
 uniform ivec2 u_clsScroll[MAX_CLS];   // per scroll class: layer px = buffer px + scroll
@@ -470,9 +582,9 @@ float shadowTerm(ivec2 ip, float z, ivec2 size, bool solid) {
       // play layer's own is a MOVER: it shades no farther than u_actor px
       if (q.x >= 0 && q.y >= 0 && q.x < size.x && q.y < size.y) {
         float zf = texelFetch(u_gAux, q, 0).r;
-        if (t <= u_actor || abs(zf - zm) < 0.002) sh = max(sh, occl(zf, z, t, solid));
+        if ((t <= u_actor || abs(zf - zm) < 0.002) && !noCast(q)) sh = max(sh, occl(zf, z, t, solid));
       }
-    } else sh = max(sh, occl(texelFetch(u_gAux, clamp(q, ivec2(0), size - 1), 0).r, z, t, solid));   // z byte / 255 = z; 0 = empty
+    } else { q = clamp(q, ivec2(0), size - 1); if (!noCast(q)) sh = max(sh, occl(texelFetch(u_gAux, q, 0).r, z, t, solid)); }   // z byte / 255 = z; 0 = empty
   }
   return sh < 0.25 ? 0.0 : sh < 0.75 ? 0.5 : 1.0;
 }
@@ -643,6 +755,54 @@ void main() {
   o_color = vec4(lit * ck, lit, ck, 1.0);
 }`;
 
+// ---- live layers (renderer.addLiveLayer; gbuffer.js LIVE LAYERS): px that exist on the GPU only.
+//   * THEIR SOLIDS CAST LIKE BAKED ONES. The caster map is uploaded from CPU arrays; while a live layer that may hold a
+//     solid lies on it, the marches read a copy with those solids stamped on top. A layer that was drawn again
+//     refreshes its own rectangle of the copy and of the dilation, on the GPU. A solid of the scene that stands nearer
+//     keeps its place, and of two live ones the nearer (at one depth the layer drawn later), as in the picture; marks and
+//     holes (markSlots, markHoles) are read from the scene's own mask alone.
+//   * THE SHADE A MASS THROWS ON ITSELF (`shade`): after the pass, the px of the layer that are in front on screen are
+//     multiplied by 1 − (blue of its third target, which came through the G-buffer with them: gMat.b). It is the key's
+//     visibility alone: lamps, fill and bounce keep their light, which baked occlusion (gMat.g) would take from the lamps too.
+// Nothing of this is made or run without a live layer.
+
+/** WORLD px: the scene's own mask, copied. */
+const MASK_COPY_FS = /* glsl */`#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+uniform sampler2D u_map;
+out vec4 o_color;
+void main() { o_color = texelFetch(u_map, ivec2(gl_FragCoord.xy), 0); }`;
+
+/** WORLD px: the solids of one live layer, over that copy. */
+const LIVE_SOLID_FS = (/** @type {string} */ SOLID_Z) => /* glsl */`#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+uniform sampler2D u_albedo;   // the layer: a = occluder opacity
+uniform sampler2D u_aux;      // r = z byte
+uniform sampler2D u_map;      // the scene's own mask: r = z byte, g = occluder opacity
+uniform ivec2 u_off;          // map texel of the layer's texel (0,0)
+out vec4 o_color;
+${NO_CAST_GLSL}
+void main() {
+  ivec2 ip = ivec2(gl_FragCoord.xy), t = ip - u_off;
+  float z = texelFetch(u_aux, t, 0).r, a = texelFetch(u_albedo, t, 0).a;
+  if (!(${SOLID_Z} && a >= 0.5) || noCast(t)) discard;
+  vec2 m = texelFetch(u_map, ip, 0).rg;
+  if (m.g >= 0.5 && m.r < z) discard;
+  o_color = vec4(z, a, 0.0, 1.0);
+  gl_FragDepth = z;
+}`;
+
+/** BUFFER px, multiplied into the pass's output: the share of the key the mass of the live layer in front lets through. */
+const LIVE_SHADE_FS = /* glsl */`#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+uniform sampler2D u_gMat;     // b = share of the key taken
+out vec4 o_color;
+void main() {
+  float k = texelFetch(u_gMat, ivec2(gl_FragCoord.xy), 0).b;
+  if (k <= 0.0) discard;
+  o_color = vec4(1.0 - k, 1.0 - k, 1.0, 1.0);
+}`;
+
 /**
  * @param {WebGL2RenderingContext} gl
  * @param {import('../gl.js').GLCaps} caps
@@ -677,7 +837,7 @@ export function createSunPass(gl, caps, size) {
   // rectangles of the mask changed by updateCasterMap() since the last dilate (x, y, w, h in map texels); more → all of it
   const MAX_DIRTY = 16, dirty = new Int32Array(MAX_DIRTY * 4);
   let dirtyN = 0;
-  const mapRect = new Int32Array([0, 0, -1, -1]);
+  const mapRect = new Int32Array([0, 0, -1, -1]), holeBox = new Int32Array(4);
   // placeholder for the map samplers while there is no caster map (never the frame's own targets: feedback loop)
   const noMap = createTexture(gl, { width: 1, height: 1, data: new Uint8Array([0, 0]), ...RG });
 
@@ -688,6 +848,7 @@ export function createSunPass(gl, caps, size) {
     u_mapOcc: { tex: /** @type {WebGLTexture|null} */ (noMap), unit: 2 },
     u_mapRect: mapRect,
     u_toLight: new Float32Array(2),
+    u_gMat: { tex: /** @type {WebGLTexture|null} */ (noMap), unit: 3 }, u_noCast: materialsOff('cast'),
   };
   const UR = { u_map: { tex: /** @type {WebGLTexture|null} */ (null), unit: 0 }, u_toLight: UD.u_toLight };
   const U = {
@@ -695,6 +856,7 @@ export function createSunPass(gl, caps, size) {
     u_occ: { tex: /** @type {WebGLTexture|null} */ (occ.tex[0]), unit: 1 },
     u_map: { tex: /** @type {WebGLTexture|null} */ (noMap), unit: 2 },
     u_mapOcc: { tex: /** @type {WebGLTexture|null} */ (noMap), unit: 3 },
+    u_gMat: { tex: /** @type {WebGLTexture|null} */ (noMap), unit: 4 }, u_noCast: UD.u_noCast,
     u_mapRect: mapRect,
     u_camera: new Float32Array(2), u_toLight: UD.u_toLight,
     u_shadow: new Float32Array(4), u_range: new Float32Array(4), u_strength: 1, u_clampZ: D.Z.HERO,
@@ -706,6 +868,93 @@ export function createSunPass(gl, caps, size) {
   };
   // scroll classes while the renderer hands none (a pass used on its own): one world class at the camera
   const CLS_Z0 = new Float32Array(MAX_CLS).fill(-10), CLS_PAR0 = new Float32Array(MAX_CLS * 2).fill(1), CLS_SCROLL0 = new Int32Array(MAX_CLS * 2);
+
+  // live layers: the mask with their solids on it (while there are any) and what stands in it
+  /** @type {import('../gl.js').Target|null} */ let mix = null;
+  let mixSig = 0;
+  /** @type {{ copy: import('../gl.js').Program, solid: import('../gl.js').Program, shade: import('../gl.js').Program } | null} */ let liveP = null;
+  const livePrograms = () => liveP || (liveP = {
+    copy: createProgram(gl, FULLSCREEN_VS, MASK_COPY_FS, 'sun.maskCopy'),
+    solid: createProgram(gl, LAYER_VS, LIVE_SOLID_FS(SOLID_Z), 'sun.liveSolid'),
+    shade: createProgram(gl, LAYER_VS, LIVE_SHADE_FS, 'sun.liveShade'),
+  });
+  const quadAt = { u_off: new Int32Array(2), u_rect: new Float32Array(4), u_bufSize: new Float32Array(2) };
+  const LC = { u_map: { tex: /** @type {WebGLTexture|null} */ (null), unit: 0 } };
+  const LS = { u_albedo: { tex: /** @type {WebGLTexture|null} */ (null), unit: 0 }, u_aux: { tex: /** @type {WebGLTexture|null} */ (null), unit: 1 }, u_map: { tex: /** @type {WebGLTexture|null} */ (null), unit: 2 },
+    u_gMat: { tex: /** @type {WebGLTexture|null} */ (null), unit: 3 }, u_noCast: UD.u_noCast, ...quadAt };
+  const LH = { u_gMat: { tex: /** @type {WebGLTexture|null} */ (null), unit: 0 }, u_rect: quadAt.u_rect, u_bufSize: quadAt.u_bufSize }, FARTHEST = new Float32Array([1]);
+  /** the quad of a w × h layer whose texel (0,0) is px (x, y) of a target of bw × bh */
+  const place = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h, /** @type {number} */ bw, /** @type {number} */ bh) => {
+    const q = quadAt;
+    q.u_off[0] = x; q.u_off[1] = y; q.u_rect[0] = x; q.u_rect[1] = y; q.u_rect[2] = x + w; q.u_rect[3] = y + h; q.u_bufSize[0] = bw; q.u_bufSize[1] = bh;
+  };
+  /** a rectangle of the mask changed (map texels; the readers clip it); past MAX_DIRTY of them all of it is redone */
+  const noteDirty = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => {
+    if (dirtyN >= MAX_DIRTY) { mapDirty = true; return; }
+    const o = dirtyN++ * 4;
+    dirty[o] = x; dirty[o + 1] = y; dirty[o + 2] = w; dirty[o + 3] = h;
+  };
+  /** may this live layer put a solid into the caster map? @param {import('./gbuffer.js').LiveLayer} l */
+  const castsLive = (l) => l.shown && l.casts && l.px === 1 && l.py === 1 && l.x < mapX + mapW && l.y < mapY + mapH && l.x + l.w > mapX && l.y + l.h > mapY;
+  /**
+   * Is there a live layer to stamp? Notes the rectangle of each one drawn again since its last stamp; one that came or
+   * went has the whole mask made again. @param {any} ctx @returns {boolean}
+   */
+  function liveSync(ctx) {
+    const L = /** @type {import('./gbuffer.js').LiveLayer[] | undefined} */ (ctx.live);
+    let sig = 0, n = 0;
+    if (L) for (let i = 0; i < L.length; i++) if (castsLive(L[i])) { n++; sig = (Math.imul(sig ^ (ctx.liveRev * 64 + i + 1), 16777619) & 0x3fffffff) | 1; }
+    if (sig !== mixSig) { mixSig = sig; mapDirty = true; }
+    if (sig === 0 || !L) { if (mix) { mix.dispose(); mix = null; } return false; }
+    if (mix && (n > 1) !== (mix.depth !== null)) { mix.dispose(); mix = null; }      // (two that may overlap: the nearer solid stays)
+    if (!mix) { mix = createTarget(gl, { width: mapW, height: mapH, depth: n > 1, attachments: [RG] }); mapDirty = true; }
+    for (let i = 0; i < L.length; i++) {
+      const l = L[i];
+      if (l.castEpoch === l.epoch || !castsLive(l)) continue;
+      l.castEpoch = l.epoch;
+      noteDirty(l.x - mapX, l.y - mapY, l.w, l.h);
+    }
+    return true;
+  }
+  /** Bring the mask with the live solids on it up to date: all of it, or the rectangles noted. @param {import('./gbuffer.js').LiveLayer[]} L @param {boolean} all */
+  function stampLive(L, all) {
+    const P = livePrograms(), m = /** @type {import('../gl.js').Target} */ (mix);
+    m.bind();
+    gl.enable(gl.SCISSOR_TEST);
+    for (let k = 0, n = all ? 1 : dirtyN; k < n; k++) {
+      const x0 = all ? 0 : Math.max(0, dirty[k * 4]), y0 = all ? 0 : Math.max(0, dirty[k * 4 + 1]);
+      const x1 = all ? mapW : Math.min(mapW, dirty[k * 4] + dirty[k * 4 + 2]), y1 = all ? mapH : Math.min(mapH, dirty[k * 4 + 1] + dirty[k * 4 + 3]);
+      if (x1 <= x0 || y1 <= y0) continue;
+      gl.scissor(x0, y0, x1 - x0, y1 - y0);
+      LC.u_map.tex = mapTex; P.copy.use(); P.copy.set(LC); drawFullscreen(gl);
+      if (m.depth) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clearBufferfv(gl.DEPTH, 0, FARTHEST); }
+      for (let i = 0; i < L.length; i++) {
+        const l = L[i], lx = l.x - mapX, ly = l.y - mapY;
+        if (!l.t || !castsLive(l) || lx >= x1 || ly >= y1 || lx + l.w <= x0 || ly + l.h <= y0) continue;
+        place(lx, ly, l.w, l.h, mapW, mapH);
+        LS.u_albedo.tex = l.t.albedo; LS.u_aux.tex = l.t.aux; LS.u_map.tex = mapTex; LS.u_gMat.tex = l.t.mat;
+        P.solid.use(); P.solid.set(LS); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      if (m.depth) { gl.disable(gl.DEPTH_TEST); gl.depthMask(false); }
+    }
+    gl.disable(gl.SCISSOR_TEST);
+  }
+  /** Take the key from the px of the live layers that stand in the shade of their own mass (the pass's target is bound). */
+  function shadeLive(/** @type {import('./gbuffer.js').LiveLayer[]} */ L, /** @type {WebGLTexture} */ gMat) {
+    let x0 = size.width, y0 = size.height, x1 = 0, y1 = 0;
+    for (let i = 0; i < L.length; i++) {
+      const l = L[i];
+      if (!l.shade || !l.seen || !l.shown) continue;
+      x0 = Math.min(x0, l.bx); y0 = Math.min(y0, l.by); x1 = Math.max(x1, l.bx + l.w); y1 = Math.max(y1, l.by + l.h);
+    }
+    if (x1 <= x0 || y1 <= y0) return;
+    const P = livePrograms().shade;
+    P.use(); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+    place(x0, y0, x1 - x0, y1 - y0, size.width, size.height);
+    LH.u_gMat.tex = gMat;
+    P.set(LH); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.disable(gl.BLEND);
+  }
 
   const program = (q) => {
     const key = q in STEPS ? q : 'high';
@@ -766,12 +1015,12 @@ export function createSunPass(gl, caps, size) {
       // cookie
       const scale = Math.max(4, num(ck.scale, 140 * UK));
       const coverage = Math.min(0.98, Math.max(0.02, num(ck.coverage, 0.55)));
-      const fps = num(ck.fps, 12);
+      const fps = stepRate(num(ck.fps, 12), ctx.loop);
       const time = +ctx.time || 0;
-      const t = fps > 0 ? Math.floor(time * fps) / fps : time;
+      const t = fps > 0 ? Math.floor(time * fps + 1e-6) / fps : time;
       const wind = ck.wind || DEFAULT_WIND;
       const wl = Math.hypot(wind[0], wind[1]) || 1;
-      const adv = (envDrift(env, num(ck.speed, 0)) * t) / scale;
+      const adv = (envDrift(ctx, num(ck.speed, 0)) * t) / scale;
       U.u_cookie[0] = 1 / scale; U.u_cookie[1] = Math.min(1, Math.max(0, num(ck.contrast, 0)));
       U.u_cookie[2] = 0.5 + (0.5 - coverage) * 0.55;                 // threshold on the noise sum
       U.u_cookie[3] = 0.004 + 0.03 * Math.max(0, num(ck.softness, 0.5));
@@ -782,7 +1031,7 @@ export function createSunPass(gl, caps, size) {
       const cloud = ck.kind === 'cloud';
       U.u_cloud[0] = cloud ? 1 : 0;
       if (cloud) {
-        const px = envDrift(env, num(ck.speed, 0)) * time;
+        const px = envDrift(ctx, num(ck.speed, 0)) * time;
         U.u_cookie[2] = cloudThreshold(coverage);
         U.u_cloud[1] = Math.min(8, Math.max(0.25, num(ck.aspect, 1.5))); U.u_cloud[2] = Math.min(8, Math.max(0.25, num(ck.farAspect, 3)));
         U.u_cloud[3] = 0.03 * Math.max(0, num(ck.softness, 0.5));
@@ -796,15 +1045,18 @@ export function createSunPass(gl, caps, size) {
         }
       }
 
-      // the scene's world-space casters: dilate the mask toward the light when it or the direction changed
-      const mapOn = !!mapTex && !!mapOcc;
+      // the scene's world-space casters (with the live layers' solids on them, when there are any): dilate the mask
+      // toward the light when it or the direction changed
+      const mapOn = !!mapTex && !!mapOcc, liveOn = mapOn && liveSync(ctx);
+      if (liveOn && (mapDirty || dirtyN > 0)) stampLive(ctx.live, mapDirty);
+      const maskTex = liveOn && mix ? mix.tex[0] : mapTex;
       if (mapOn && mapOcc && (mapDirty || mapLX !== U.u_toLight[0] || mapLY !== U.u_toLight[1])) {
         mapDirty = false; dirtyN = 0; mapLX = U.u_toLight[0]; mapLY = U.u_toLight[1];
-        UR.u_map.tex = mapTex;
+        UR.u_map.tex = maskTex;
         mapOcc.bind(); mapDilate.use(); mapDilate.set(UR); drawFullscreen(gl);
       } else if (mapOn && mapOcc && dirtyN > 0) {
         // a few rectangles changed: re-dilate each one grown by the dilation length (a solid reaches DIL px down-light)
-        UR.u_map.tex = mapTex;
+        UR.u_map.tex = maskTex;
         mapOcc.bind(); mapDilate.use(); mapDilate.set(UR);
         gl.enable(gl.SCISSOR_TEST);
         for (let i = 0; i < dirtyN; i++) {
@@ -821,20 +1073,19 @@ export function createSunPass(gl, caps, size) {
       mapRect[0] = U.u_camera[0] - 1 - mapX; mapRect[1] = U.u_camera[1] - 1 - mapY;
       mapRect[2] = mapOn ? mapW - 1 : -1; mapRect[3] = mapOn ? mapH - 1 : -1;
       const rOcc = mapOn && mapOcc ? mapOcc.tex[0] : noMap;
+      U.u_gMat.tex = UD.u_gMat.tex = ctx.gMat || noMap;
       if (U.u_cast[0] > 0.5) {
         UD.u_gAlbedo.tex = ctx.gAlbedo; UD.u_gAux.tex = ctx.gAux; UD.u_mapOcc.tex = rOcc;
         occ.bind(); dilate.use(); dilate.set(UD); drawFullscreen(gl);
       }
       U.u_gAux.tex = ctx.gAux;
-      U.u_map.tex = mapOn ? mapTex : noMap; U.u_mapOcc.tex = rOcc;
+      U.u_map.tex = mapOn ? maskTex : noMap; U.u_mapOcc.tex = rOcc;
       target.bind();
       const p = program(ctx.quality || quality);
       p.use(); p.set(U);
       drawFullscreen(gl);
-      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null);
-      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, null);
-      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null);
+      if (ctx.live && ctx.live.length && ctx.gMat) shadeLive(ctx.live, ctx.gMat);
+      for (let i = 4; i >= 0; i--) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       return target.tex[0];
     },
@@ -842,7 +1093,7 @@ export function createSunPass(gl, caps, size) {
      * World-space casters of the scene: the play layer as an RG8 mask, one texel per world px, row 0 = top
      * (r = z byte, g = occluder opacity), whose texel (0,0) is world px (x, y). Call again after the layer was edited;
      * `null` = no map (everything is marched over the frame's G-buffer). The opacity bytes of the non-solid px of
-     * `data` are rewritten in place first (markSlots: the slot mark, or 0); then the data is copied to the GPU and
+     * `data` are rewritten in place first (markSlots, markHoles: a slot mark, or 0); then the data is copied to the GPU and
      * the caller may reuse the array.
      * @param {Uint8Array|null} data w·h·2 bytes @param {number} [w] @param {number} [h] @param {number} [x] @param {number} [y]
      * @returns {boolean} true when the mask is in use
@@ -851,14 +1102,17 @@ export function createSunPass(gl, caps, size) {
       if (!data || !(w > 0 && h > 0) || w > maxTex || h > maxTex || data.length < w * h * 2) {
         if (mapTex) gl.deleteTexture(mapTex);
         if (mapOcc) mapOcc.dispose();
-        mapTex = null; mapOcc = null; mapW = mapH = 0;
+        if (mix) mix.dispose();
+        mapTex = null; mapOcc = null; mix = null; mapW = mapH = 0;
         return false;
       }
       markSlots(data, w, h, 0, 0, w, h, SLOT_R, SLOT_Z0, SLOT_Z1);
+      markHoles(data, w, h, 0, 0, w, h, SLOT_Z0, SLOT_Z1);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       if (!mapTex || !mapOcc || w !== mapW || h !== mapH) {
         if (mapTex) gl.deleteTexture(mapTex);
         if (mapOcc) mapOcc.dispose();
+        if (mix) { mix.dispose(); mix = null; }
         mapTex = createTexture(gl, { width: w, height: h, data, ...RG });
         mapOcc = createTarget(gl, { width: w, height: h, attachments: [RG] });
         mapW = w; mapH = h;
@@ -875,16 +1129,26 @@ export function createSunPass(gl, caps, size) {
     /**
      * Re-upload one rectangle of the caster map after `data` (the same w·h·2 array given to setCasterMap) was changed
      * in place, and re-dilate only around it. The slots are marked again as far as the change can reach (the
-     * rectangle grown by slotReach), and that larger rectangle is what is uploaded.
+     * rectangle grown by slotReach), every region with a px in there is judged again as far as it goes (markHoles),
+     * and the rectangle that holds every px that changed is what is uploaded: the mask is then the one setCasterMap
+     * makes from the same data, whatever edits led to it. Several rectangles may be rewritten before the first call.
      * @param {Uint8Array} data @param {number} w row length of `data` in texels (the map's width)
      * @param {number} x @param {number} y @param {number} rw @param {number} rh the rectangle, map texels
+     * @param {boolean} [solids] false = only depth bytes of px that are no solid changed: they are uploaded, and the marks and
+     *   the dilation stay
      * @returns {boolean} false when there is no caster map of that width (call setCasterMap instead)
      */
-    updateCasterMap(data, w, x, y, rw, rh) {
+    updateCasterMap(data, w, x, y, rw, rh, solids = true) {
       if (!mapTex || !mapOcc || w !== mapW || !data || data.length < mapW * mapH * 2) return false;
       if (Math.min(mapW, (x | 0) + (rw | 0)) <= Math.max(0, x | 0) || Math.min(mapH, (y | 0) + (rh | 0)) <= Math.max(0, y | 0)) return true;
-      const x0 = Math.max(0, (x | 0) - SLOT_R), y0 = Math.max(0, (y | 0) - SLOT_R), x1 = Math.min(mapW, (x | 0) + (rw | 0) + SLOT_R), y1 = Math.min(mapH, (y | 0) + (rh | 0) + SLOT_R);
-      markSlots(data, mapW, mapH, x0, y0, x1, y1, SLOT_R, SLOT_Z0, SLOT_Z1);
+      const grow = solids ? SLOT_R : 0;
+      let x0 = Math.max(0, (x | 0) - grow), y0 = Math.max(0, (y | 0) - grow), x1 = Math.min(mapW, (x | 0) + (rw | 0) + grow), y1 = Math.min(mapH, (y | 0) + (rh | 0) + grow);
+      if (solids) {
+        markSlots(data, mapW, mapH, x0, y0, x1, y1, SLOT_R, SLOT_Z0, SLOT_Z1);
+        // enclosed marks reach as far as their region does: what changed beyond the rectangle is uploaded with it
+        markHoles(data, mapW, mapH, x0, y0, x1, y1, SLOT_Z0, SLOT_Z1, holeBox);
+        if (holeBox[2] > holeBox[0] && holeBox[3] > holeBox[1]) { x0 = Math.min(x0, holeBox[0]); y0 = Math.min(y0, holeBox[1]); x1 = Math.max(x1, holeBox[2]); y1 = Math.max(y1, holeBox[3]); }
+      }
       gl.bindTexture(gl.TEXTURE_2D, mapTex);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.pixelStorei(gl.UNPACK_ROW_LENGTH, mapW); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y0);
@@ -892,14 +1156,16 @@ export function createSunPass(gl, caps, size) {
       gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
       gl.bindTexture(gl.TEXTURE_2D, null);
-      if (dirtyN >= MAX_DIRTY) mapDirty = true;
-      else { dirty[dirtyN * 4] = x0; dirty[dirtyN * 4 + 1] = y0; dirty[dirtyN * 4 + 2] = x1 - x0; dirty[dirtyN * 4 + 3] = y1 - y0; dirtyN++; }
+      if (solids || mix) noteDirty(x0, y0, x1 - x0, y1 - y0);   // (mix: the copy with the live layers on it holds the depths too)
       return true;
     },
     /** z byte that marks an object-owned solid in the caster map (see objZByte) */
     objZByte: OBJ,
     /** true while a caster map is in use (the casters are world-space) */
     get hasCasterMap() { return !!mapTex; },
+    /** the caster map as it was uploaded: RG8 (z byte, occluder), its first texel at world px (x, y); null = none (lamps
+     *  on a floor read it: composite.js FLOOR) */
+    get casterMap() { if (!mapTex) return null; MAP.tex = mapTex; MAP.x = mapX; MAP.y = mapY; return MAP; },
     /** @param {'high'|'med'|'low'} q default quality when ctx.quality is absent (compiles the variant now) */
     setQuality(q) { quality = q in STEPS ? q : 'high'; program(quality); },
     /** Debug: the dilated play-plane solid mask of the last frame (r = solid within ${DIL} px toward the light, g = solid). */
@@ -908,6 +1174,8 @@ export function createSunPass(gl, caps, size) {
       target.dispose(); occ.dispose();
       if (mapTex) gl.deleteTexture(mapTex);
       if (mapOcc) mapOcc.dispose();
+      if (mix) mix.dispose();
+      if (liveP) { gl.deleteProgram(liveP.copy.program); gl.deleteProgram(liveP.solid.program); gl.deleteProgram(liveP.shade.program); }
       gl.deleteTexture(noMap);
       gl.deleteProgram(dilate.program); gl.deleteProgram(mapDilate.program);
       for (const k in programs) gl.deleteProgram(programs[k].program);
@@ -916,6 +1184,8 @@ export function createSunPass(gl, caps, size) {
 }
 
 const EMPTY = Object.freeze({});
+/** casterMap's one result object */
+const MAP = { tex: /** @type {any} */ (null), x: 0, y: 0 };
 const DEFAULT_SOAK = [2.5, 6], DEFAULT_NEAR = [40, 88];
 const DEFAULT_DIR = [0.35, 0.94], DEFAULT_WIND = [1, 0.25];
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
