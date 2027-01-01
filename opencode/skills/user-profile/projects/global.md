@@ -3,7 +3,7 @@
 One line per project: name · path · stack · status · category · → category file (if present).
 Category files in this directory are created lazily: ≥ 2 projects in a domain or > ~8 detail bullets.
 
-- `~/dotfiles` (Salar-prog/my-opencode-configs) · OpenCode config (`opencode.jsonc`, `cli.json`) + plugin-gate sources, MIT · last commit 2026-12-16 · category: personal config (no category file)
+- `~/dotfiles` (Salar-prog/my-opencode-configs) · OpenCode config (single `opencode.jsonc`, `cli.json`, `DECISIONS.md`), 226 skills, MCP/LSP, 4 agents, MIT · last commit 2027-01-01 · category: personal config (no category file)
 - zen-rust-browser · `~/projects/development/gui/browser` · Rust (Cargo; wry/WebView2 backend, automatic tab suspension) · last commit 2026-12-13 · category: gui-browser
 - time-pass · `~/projects/experiment/time-pass` · single-file HTML artifacts (failover, backtrack, pass), `verify.mjs` house rules · last mtime 2026-12-17 · category: experiments
 - last_uplink · `~/projects/hackathon/unorouter/last_uplink` · Rust/WASM (Cargo; size-optimized wasm) · last commit 2026-11-19 · category: hackathon
