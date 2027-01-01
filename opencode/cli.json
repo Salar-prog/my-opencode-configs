@@ -31,6 +31,6 @@
   },
   "experimental": {
     "new-designs": true,
-    "client-mcp": true
+    "client-mcp": false
   }
 }

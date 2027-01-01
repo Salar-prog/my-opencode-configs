@@ -1,7 +1,7 @@
 # OpenCode Dotfiles
 
-[![Skills](https://img.shields.io/badge/skills-164-7C3AED)](./opencode/skills)
-[![MCP Servers](https://img.shields.io/badge/mcp_servers-10-0EA5E9)](./opencode/opencode.jsonc)
+[![Skills](https://img.shields.io/badge/skills-226-7C3AED)](./opencode/skills)
+[![MCP Servers](https://img.shields.io/badge/mcp_servers-15-0EA5E9)](./opencode/opencode.jsonc)
 [![LSPs](https://img.shields.io/badge/LSPs-9-10B981)](./opencode/opencode.jsonc)
 [![Linux](https://img.shields.io/badge/OS-Linux-4338CA)](https://www.linux.org/)
 [![macOS](https://img.shields.io/badge/OS-macOS-000000)](https://www.apple.com/macos/)
@@ -10,20 +10,21 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![GitHub](https://img.shields.io/badge/GitHub-Salar--prog-important)](https://github.com/Salar-prog/my-opencode-configs)
 
-> A portable, production-ready [OpenCode](https://opencode.ai) configuration that replicates an entire AI-assisted development environment across machines: **164 skills** (including a **new `design-md` router** for 134 real-website design systems), **10 MCP servers**, **9 language servers**, plugins, and TUI preferences — all with scripted bootstrap and agent-driven setup.
+> A portable, production-ready [OpenCode](https://opencode.ai) configuration that replicates an entire AI-assisted development environment across machines: **226 skills** (including a **`design-md` router** for 134 real-website design systems), **15 MCP servers** (12 enabled), **9 language servers**, 4 task-specific agents, plugins, and TUI preferences — all with scripted bootstrap and agent-driven setup.
 
 ## 📋 Description
 
-A comprehensive OpenCode configuration that provides a complete AI-assisted development environment. This repo contains 164 skills, 10 MCP servers, 9 language servers, and a full suite of tools for productivity, gamedev, design, and automation. The `design-md` router adds support for 134 real-website design systems (Vercel, Stripe, Notion, Figma, Linear, Raycast, OpenAI, GitHub, Spotify, Tesla, etc.) alongside the existing 67 aesthetic styles from awesome-design-skills.
+A comprehensive OpenCode configuration that provides a complete AI-assisted development environment. This repo contains 226 skills, 15 MCP servers, 9 language servers, 4 primary agents (`build`, `plan`, `n8n-builder`, `game-builder`), and a full suite of tools for productivity, gamedev, design, and automation. The `design-md` router adds support for 134 real-website design systems (Vercel, Stripe, Notion, Figma, Linear, Raycast, OpenAI, GitHub, Spotify, Tesla, etc.) alongside the existing 67 aesthetic styles from awesome-design-skills.
 
 ## ✨ Features
 
-- ✅ **164 skills** — **superpowers** methodology, full **gamedev-skills pack** (77 skills + router), **hyperframes video suite**, `manage-mcps`/`manage-skills` marketplaces, plus the full `~/.agents/skills/` shared pool (74 skills).
-- ✅ **10 MCP servers** — GitHub (OAuth), Playwright, Fetch, Filesystem, Memory, Docker, Kubernetes (disabled), Postgres (disabled), MySQL (disabled), rea-ready.
+- ✅ **226 skills** — **superpowers** methodology, full **gamedev-skills pack** (77 skills + router), **hyperframes video suite**, `manage-mcps`/`manage-skills` marketplaces, plus the full `~/.agents/skills/` shared pool.
+- ✅ **15 MCP servers** (12 enabled) — GitHub (OAuth), Playwright, Fetch, Filesystem, Memory, Docker, rea, context7, godot, obscura, retrieval, n8n; postgres, mysql, kubernetes disabled.
+- ✅ **4 task-specific agents** — `build` (general coding), `plan` (investigation), `n8n-builder` (automation), `game-builder` (gamedev) — each with per-agent skill gating.
 - ✅ **9 LSPs** — TypeScript, JSON, CSS, HTML, Tailwind, ESLint, Pyright, gopls, rust-analyzer — portable configs via `{env:HOME}`.
 - ✅ **One-prompt agent setup** — paste a prompt into any AI agent; it clones the repo and runs the full bootstrap.
 - ✅ **Scripted bootstrap** — `curl`-compatible `bootstrap.sh` for non-interactive setup with a full summary report.
-- ✅ **Secrets never committed** — OAuth tokens and service passwords are generated per machine; env-var interpolation (`{env:VAR}`) everywhere.
+- ✅ **Secrets never committed** — provider keys and service passwords are generated per machine; env-var interpolation (`{env:VAR}`) everywhere.
 - ✅ **Platform support** — Linux, macOS, and WSL2.
 
 ## 🎯 What This Replicates
@@ -32,9 +33,9 @@ A comprehensive OpenCode configuration that provides a complete AI-assisted deve
 |-------|-----------------|-------------|
 | **Global Server Config** (`opencode.jsonc`) | Plugins, MCP servers, LSPs, permissions | ✅ Fully portable (uses `{env:HOME}`) |
 | **CLI/TUI Preferences** (`cli.json`) | Theme, keybindings, diffs, animations | ✅ Fully portable |
-| **Skills** (`skills/`) | 164 skills — `manage-mcps`, `manage-skills`, `design-md` router, hyperframes* suite, media-use, full gamedev-skills pack (77 + router), plus the entire `~/.agents/skills/` pool: 74 shared skills (superpowers, opencode, claude-code, awesome-design-skills, etc.) | ✅ Symlinked |
-| **Plugins** | `superpowers` (git), `@dietrichgebert/ponytail` | ✅ Auto-loaded from config |
-| **MCP Servers** | GitHub (OAuth), Playwright, Fetch, Filesystem, Memory, Docker, Kubernetes (disabled), Postgres (disabled), MySQL (disabled) | ✅ Config portable; OAuth re-auth per machine |
+| **Skills** (`skills/`) | 226 skills — `manage-mcps`, `manage-skills`, `design-md` router, hyperframes* suite, media-use, full gamedev-skills pack (77 + router), plus the entire `~/.agents/skills/` pool | ✅ Symlinked |
+| **Plugins** | `superpowers` (git), `n8n-kit` (local) | ✅ Auto-loaded from config |
+| **MCP Servers** | GitHub (OAuth), Playwright, Fetch, Filesystem, Memory, Docker, rea, context7, godot, obscura, retrieval, n8n; postgres/mysql/kubernetes disabled. `obscura` and `playwright` are complementary (stealth vs testing); `retrieval` supplements `fetch` with browser-rotated search. | ✅ Config portable; OAuth re-auth per machine |
 | **LSPs** | TypeScript, JSON, CSS, HTML, Tailwind, ESLint, Pyright, gopls, rust-analyzer | ✅ Config portable; binaries installed per machine |
 
 ### 🔷 Skills Breakdown
@@ -44,8 +45,8 @@ A comprehensive OpenCode configuration that provides a complete AI-assisted deve
 | **gamedev-skills pack** | 78 | Godot ×13, Unity ×8, Unreal ×6, Roblox ×8, three.js ×3, Phaser ×2, Bevy, pygame, PixiJS, Defold, LÖVE, Ebitengine + genres + systems + workflows + router |
 | **hyperframes suite** | 4 | Video creation (hyperframes, hyperframes-cli, hyperframes-registry, media-use) |
 | **opencode built-ins** | 2 | manage-mcps (MCP marketplace), manage-skills (skills marketplace) |
-| **`~/.agents/skills` pool** | 74 | superpowers methodology, debugging, code review, document formats (docx/pdf/pptx/xlsx), mcp-builder, webapp-testing, skill-creator, awesome-design-skills, brand-guidelines, etc. |
-| **Total** | **164** | |
+| **`~/.agents/skills` pool** | all remaining | superpowers methodology, debugging, code review, document formats (docx/pdf/pptx/xlsx), mcp-builder, webapp-testing, skill-creator, awesome-design-skills, brand-guidelines, etc. |
+| **Total** | **226** | |
 
 ### ⚠️ What's NOT Replicated (Intentional)
 
@@ -67,9 +68,9 @@ A comprehensive OpenCode configuration that provides a complete AI-assisted deve
 |-------|-----------------|-------------|
 | **Global Server Config** (`opencode.jsonc`) | Plugins, MCP servers, LSPs, permissions | ✅ Fully portable (uses `{env:HOME}`) |
 | **CLI/TUI Preferences** (`cli.json`) | Theme, keybindings, diffs, animations | ✅ Fully portable |
-| **Skills** (`skills/`) | 164 skills — `manage-mcps`, `manage-skills`, `design-md` router, hyperframes* suite, media-use, full gamedev-skills pack (77 + router), plus the entire `~/.agents/skills/` pool: 74 shared skills (superpowers, opencode, claude-code, awesome-design-skills, etc.) | ✅ Symlinked |
-| **Plugins** | `superpowers` (git), `@dietrichgebert/ponytail` | ✅ Auto-loaded from config |
-| **MCP Servers** | GitHub (OAuth), Playwright, Fetch, Filesystem, Memory, Docker, Kubernetes (disabled), Postgres (disabled), MySQL (disabled) | ✅ Config portable; OAuth re-auth per machine |
+| **Skills** (`skills/`) | 226 skills — `manage-mcps`, `manage-skills`, `design-md` router, hyperframes* suite, media-use, full gamedev-skills pack (77 + router), plus the entire `~/.agents/skills/` pool | ✅ Symlinked |
+| **Plugins** | `superpowers` (git), `n8n-kit` (local) | ✅ Auto-loaded from config |
+| **MCP Servers** | GitHub (OAuth), Playwright, Fetch, Filesystem, Memory, Docker, rea, context7, godot, obscura, retrieval, n8n; postgres/mysql/kubernetes disabled. `obscura` and `playwright` are complementary (stealth vs testing); `retrieval` supplements `fetch` with browser-rotated search. | ✅ Config portable; OAuth re-auth per machine |
 | **LSPs** | TypeScript, JSON, CSS, HTML, Tailwind, ESLint, Pyright, gopls, rust-analyzer | ✅ Config portable; binaries installed per machine |
 
 ### ⚠️ What's NOT Replicated (Intentional)
